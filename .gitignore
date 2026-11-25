@@ -1,0 +1,33 @@
+# ---- C ----
+*.o
+*.obj
+*.a
+*.so
+*.exe
+*.out
+a.out
+*.dSYM/
+
+# ---- 构建产物 ----
+build/
+bin/
+obj/
+*.log
+
+# ---- 编辑器 / 系统 ----
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*~
+Thumbs.db
+desktop.ini
+
+# ---- Logisim 备份 ----
+*.circ.bak
+*.circ.autosave
+
+# ---- 其它 ----
+.DS_Store
+*.tmp

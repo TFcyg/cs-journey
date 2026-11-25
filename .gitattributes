@@ -1,0 +1,25 @@
+# 默认：自动识别文本，仓库内存 LF
+* text=auto
+
+# 源码与脚本统一 LF（避免在 WSL 里出现 \r）
+*.c        text eol=lf
+*.h        text eol=lf
+*.md       text eol=lf
+*.sh       text eol=lf
+*.py       text eol=lf
+Makefile   text eol=lf
+*.mk       text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# Windows 脚本保持 CRLF
+*.ps1      text eol=crlf
+*.bat      text eol=crlf
+*.cmd      text eol=crlf
+
+# 二进制
+*.circ     binary
+*.png      binary
+*.jpg      binary
+*.pdf      binary
+*.zip      binary
