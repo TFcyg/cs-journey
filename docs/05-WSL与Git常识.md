@@ -221,6 +221,7 @@ git rebase origin/main         → 回到 [ahead 2]，历史变成 c1 → c4 →
 | 6 | 推上去的仓库是"旧备份"，内容比本地少 | `D:\my course\cs-journey` 里有 `_已迁移到WSL.txt` 声明它是废弃备份；真仓库在 `~/cs/cs-journey` | 用真仓库 force push 覆盖；并把旧备份的 `remote remove origin` 断开，防止再犯 |
 | 7 | GitHub 上贡献者是陌生人账号 | commit 的 author email 是占位邮箱 / 手机号邮箱 | 改成 `<id>+<user>@users.noreply.github.com`，并 `rebase/filter-branch` 改写历史 |
 | 8 | GitHub 网页打不开 / 注册页提示 "enable JS" | 前者是前端 IP 轮换（换节点/等 20 秒即可）；后者是 DataDome 风控挡住了 `/signup`（与浏览器设置无关） | 换网络 / 换手机热点 / 用 `+` → New repository 弹窗重试 |
+| 9 | `cd \cs\cs-journey\docs` 报 `cd: cscs-journeydocs: No such file or directory` | **`\` 是转义符不是路径分隔符**，每个 `\` 都把自己和后面字符的"特殊性"一起吃掉，三段路径粘成一坨。前三条 `cd \cs` / `cd \cs-journey` / `cd \docs` 之所以"成功"，是因为它们恰好等于 `cd cs` / `cd cs-journey` / `cd docs`，**被同名目录掩盖了真实错误** | 用 `/`：`cd ~/cs/cs-journey/docs`（一条命令跨任意多层）。`\` 只用于转义空格 `my\ course`、`\$`、行尾续行 |
 
 ---
 
