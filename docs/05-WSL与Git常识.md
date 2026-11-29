@@ -222,6 +222,7 @@ git rebase origin/main         → 回到 [ahead 2]，历史变成 c1 → c4 →
 | 7 | GitHub 上贡献者是陌生人账号 | commit 的 author email 是占位邮箱 / 手机号邮箱 | 改成 `<id>+<user>@users.noreply.github.com`，并 `rebase/filter-branch` 改写历史 |
 | 8 | GitHub 网页打不开 / 注册页提示 "enable JS" | 前者是前端 IP 轮换（换节点/等 20 秒即可）；后者是 DataDome 风控挡住了 `/signup`（与浏览器设置无关） | 换网络 / 换手机热点 / 用 `+` → New repository 弹窗重试 |
 | 9 | `cd \cs\cs-journey\docs` 报 `cd: cscs-journeydocs: No such file or directory` | **`\` 是转义符不是路径分隔符**，每个 `\` 都把自己和后面字符的"特殊性"一起吃掉，三段路径粘成一坨。前三条 `cd \cs` / `cd \cs-journey` / `cd \docs` 之所以"成功"，是因为它们恰好等于 `cd cs` / `cd cs-journey` / `cd docs`，**被同名目录掩盖了真实错误** | 用 `/`：`cd ~/cs/cs-journey/docs`（一条命令跨任意多层）。`\` 只用于转义空格 `my\ course`、`\$`、行尾续行 |
+| 10 | 敲了 `head`（没带文件名），之后再敲 `q` `d` `exit` `end` `hed` 全无反应，像死机 | 不带文件名时 `head` 读 **stdin**（= 键盘），终端被它接管。此时 `q` 不再是 `less` 的退出键、`exit` 也不再是 bash 命令 —— 它们只是给 `head` 的**输入数据**（实测 `printf 'q\nd\nexit\n' \| head` 会原样打印出来） | `Ctrl+D`（发 EOF：`head` 把已输入内容原样吐出来再退出）或 `Ctrl+C`（直接杀掉）。正确用法 `head -n 20 文件`。**判断是否在 shell：按一下回车，看提示符回不回来** |
 
 ---
 
