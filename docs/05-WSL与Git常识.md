@@ -28,6 +28,39 @@
 
 **为什么它开出来是黑窗口**：Linux 本来就用命令行干活，图形界面是额外的一层皮。日常分工应该是——**Windows 管图形（VS Code、浏览器、资源管理器），WSL 管跑命令和存代码**。
 
+### 1.1 Windows Terminal 是什么（三层关系）
+
+```
+Windows Terminal      ← 窗口程序（终端模拟器）：只负责画字 + 收键盘
+   └─ shell           ← 真正执行命令的解释器：PowerShell / cmd / bash
+        └─ Ubuntu-24.04（跑在 WSL2 里）   ← 操作系统：有文件、有进程、有用户
+```
+
+- **Terminal 本身不执行任何 Linux 命令。** 它把按键转成字节流，经伪终端（pty）交给里面的 `bash`；`bash` 的输出再被它画到屏幕。它只是一块"会打字的屏幕"。
+- 一个 Terminal **窗口**里可以开多个**标签页**，每个标签页跑不同的 shell（PowerShell、cmd、bash、甚至 ssh 到远程服务器）。
+- 关掉标签 = 结束那个 shell 进程，**不等于关闭 Ubuntu/WSL**（用 `wsl -l -v` 看 STATE 是否为 Running）。
+
+**你这台机器上已注册的 4 个 profile**（配置在 `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json`）：
+
+| `∨` 菜单里的名字 | 实际启动的是什么 |
+|---|---|
+| Windows PowerShell ← **默认 profile**（按 `+` 打开的就是它） | `powershell.exe` |
+| 命令提示符 | `cmd.exe` |
+| Azure Cloud Shell | 微软云端的 shell（用不到） |
+| **Ubuntu-24.04** | `wsl.exe -d Ubuntu-24.04` → 里面的 `bash` |
+
+**五种打开方式**（快 → 慢）：
+
+1. 已在 Terminal 窗口里：`Ctrl+Shift+Space`，或点标签栏最右端的 **`∨`** → 选 `Ubuntu-24.04`（同一个窗口里新开一个标签）
+2. `Win+R` → 输入 `wt -p "Ubuntu-24.04"` → 回车（一步直达，最省事）
+3. 开始菜单搜 `Ubuntu`，点那个圆形 Ubuntu 图标
+4. PowerShell 或 cmd 里敲 `wsl`（进默认发行版），或 `wsl -d Ubuntu-24.04` 指定发行版
+5. `Win+X` → 「终端」→ 再按第 1 条
+
+> **最常见的误会**：以为 `+` 就是开 Ubuntu。**不是** —— `+` 只开"默认 profile"，你这台设的是 Windows PowerShell，所以按 `+` 出来的是 `PS C:\...>`。要进 Ubuntu 必须走 `∨`（或上面第 2–4 条）。
+
+> **想改成"打开 Terminal 直接是 bash"**：把 `settings.json` 里的 `"defaultProfile"` 从 PowerShell 的 GUID `{61c54bbd-c2c6-5271-96e7-009a87ff44bf}` 改成 Ubuntu 的 `{1c9ae94e-015f-55bf-9f76-2fbc0bac8de3}`；或者在 Terminal 设置界面「启动 → 默认配置文件」里直接选。
+
 ---
 
 ## 2. 三种"黑窗口"怎么区分
