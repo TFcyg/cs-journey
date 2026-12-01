@@ -1,0 +1,246 @@
+# 05 · WSL 与 Git 常识（原理 + 踩坑手册）
+
+> **定位**：这里放"**为什么**"和"**踩过的坑**"，**不用背**；要背的短条目在 [`04-需记忆清单.md`](04-需记忆清单.md)。
+> **来源**：2026-11-25 ~ 11-28 环境搭建会话（WSL 安装 → GitHub 打通 → 路径/重定向/git 模型答疑）的整理。
+> **用法**：概念卡住时来查；报错时先看第 8 节「踩坑记录」。
+
+---
+
+## 1. WSL 与 Ubuntu 是什么关系
+
+| 名词 | 是什么 | 比喻 |
+|---|---|---|
+| **WSL**（Windows Subsystem for Linux） | Windows 里的一个"Linux 运行功能"，底层是一个轻量虚拟机 | **房子**（水电网都通好了） |
+| **Ubuntu 24.04** | 装在 WSL 里的一个具体 Linux 发行版 | **房子里住的人** |
+
+所以：**开始菜单里搜到的 "Ubuntu"、Windows Terminal 里的 "Ubuntu-24.04" 配置、PowerShell 里敲的 `wsl`，进去的都是同一个 Ubuntu**，只是入口不同。
+
+**这台机器的实测参数**（2026-11-28）：
+
+| 项 | 值 |
+|---|---|
+| WSL 版本 | 3.0.5.0，内核 6.18.58.1（WSL2 架构） |
+| WSLg | 1.0.79（支持跑 Linux 图形程序，但没有桌面） |
+| 发行版 | Ubuntu-24.04（WSL 版本 2） |
+| 登录用户 | `chen`（uid 1000），shell = `/bin/bash` |
+| 终端程序 | Windows Terminal 1.25 |
+| 已装工具 | `git`、`nano`、`curl`、`code`（指向 Windows 版 VS Code） |
+
+**为什么它开出来是黑窗口**：Linux 本来就用命令行干活，图形界面是额外的一层皮。日常分工应该是——**Windows 管图形（VS Code、浏览器、资源管理器），WSL 管跑命令和存代码**。
+
+---
+
+## 2. 三种"黑窗口"怎么区分
+
+长得几乎一样，但执行的语言完全不同：
+
+| | 提示符 | `pwd` 输出 | 路径写法 |
+|---|---|---|---|
+| cmd | `C:\Users\陈远刚>` | `C:\Users\陈远刚` | `D:\my course` |
+| PowerShell | `PS C:\Users\陈远刚>` | 同上 | `D:\my course` |
+| **WSL bash** | `chen@TF16S:~$` | `/home/chen` | `/mnt/d/my course` |
+
+**一眼分辨法**：敲 `pwd`。`C:\...` 是 Windows，`/home/chen` 才是 Linux。
+
+提示符 `chen@TF16S:/mnt/d/my course$` 的信息量：`chen` 用户名、`TF16S` 主机名、`/mnt/d/my course` **当前目录**、`$` 表示普通用户（root 是 `#`）。
+
+---
+
+## 3. 文件系统：一棵树 + 三个挂载点
+
+```
+/                       ← 根，唯一的起点（没有 C: D: 之分）
+├── home/chen           ← 你的家目录，写作 ~
+├── mnt/c   /mnt/d      ← Windows 的 C: D: 挂载点（慢，跨文件系统）
+├── usr/bin             ← ls、git、curl 这些"命令"其实就是这里的文件
+├── tmp                 ← 临时目录，重启可能清空
+└── sys  /proc          ← 内核暴露的"硬件/进程信息"，读它能看到温度、电池
+```
+
+三条推论：
+
+1. **Windows 盘是"外挂"**：`/mnt/d` 读写要经过文件系统转换，比 `/home` 慢好几倍 → **git 仓库一定放 `/home/chen`（`~/`）**，别放 `/mnt/d`。
+2. **命令就是文件**：`which git` → `/usr/bin/git`。所以"找不到命令"= 那个文件不在 `PATH` 里。
+3. **Linux 没有"盘符"概念**：只有一棵树，所有东西都挂在树上。
+
+---
+
+## 4. "本地仓库"到底是什么
+
+### 4.1 定义：一个带 `.git/` 的普通目录
+
+git 判断"这里是不是仓库"，**只看有没有 `.git/`**：不看目录名、不看盘符、不看是否联网。
+
+```
+git rev-parse --show-toplevel     # 问 git：我现在属于哪个仓库？
+```
+
+- 输出 `/home/chen/cs/cs-journey` → 是正主
+- 输出 `/mnt/d/my course/cs-journey` → 你在**废弃备份**里
+- 输出 `fatal: not a git repository` → 你不在任何仓库里
+
+### 4.2 一个 WSL 里能有几个仓库？
+
+**无限个。** 每个仓库互相独立（独立历史、独立分支、独立远端）。开新仓库就是：
+
+```bash
+mkdir -p ~/code/hello && cd ~/code/hello && git init
+```
+
+### 4.3 三样"不属于任何仓库"的东西（多个仓库共用）
+
+| 东西 | 位置 | 作用 |
+|---|---|---|
+| 身份（名字 + 邮箱） | `~/.gitconfig` | 每个 commit 署谁的名（**这决定了 GitHub 上头像挂谁**） |
+| SSH 密钥 | `~/.ssh/id_*` | 向 GitHub 证明"我是 TFcyg"，一次配好免密 |
+| GitHub 账号 | 云端 | 仓库的托管方 |
+
+> **踩坑提醒（真实发生过）**：commit 的 author email 决定归属。用 `chen@example.com` 这种占位邮箱，提交会挂到**陌生人账号**上（那次挂到了 `Bug93`）。你的正确格式是 `<用户ID>+<用户名>@users.noreply.github.com` = `292031138+TFcyg@users.noreply.github.com`。
+> 另一个坑：用**手机号邮箱**（`1770xxxx@163.com`）会把手机号永久写进公开仓库的提交记录里 —— 这就是当初必须改写作者的原因。
+
+---
+
+## 5. 仓库 ↔ GitHub 的关联存在哪里
+
+**关键结论**：`git init` 只造了一个本地仓库，它**根本不知道 GitHub 存在**。关联是手动写进 `.git/config` 的一小段配置。
+
+真实内容（你这台机器上的）：
+
+```ini
+[remote "origin"]                          # ★ 关联就是这三行
+	url = git@github.com:TFcyg/cs-journey.git
+	fetch = +refs/heads/*:refs/remotes/origin/*
+[branch "main"]
+	remote = origin                          # 让 git push 不带参数也知道推到哪
+	merge = refs/heads/main
+```
+
+四种操作：
+
+| 想干什么 | 命令 |
+|---|---|
+| 建关联 | `git remote add origin <地址>` |
+| 改地址 | `git remote set-url origin <新地址>` |
+| 断开关联 | `git remote remove origin` |
+| 看当前关联 | `git remote -v` |
+
+**两种通道**：
+
+| 通道 | 地址长相 | 认证 |
+|---|---|---|
+| HTTPS | `https://github.com/TFcyg/cs-journey.git` | 用户名 + Token |
+| **SSH（在用）** | `git@github.com:TFcyg/cs-journey.git` | `~/.ssh/` 密钥对，免密 |
+
+**所以「有 `.git` 文件夹」≠「会被传到 GitHub」**。传不传取决于两件事：`.git/config` 里有没有 `remote`，以及你有没有主动 `push`。
+（`D:\my course\cs-journey` 就是活教材：它有 `.git`，但 `remote -v` 是空的 → 一次也传不上去。）
+
+---
+
+## 6. `git push` 到底传什么（Word 会不会传）
+
+### 6.1 传的是"提交"，不是"文件夹现状"
+
+```
+你的目录
+   │ ① 被 .gitignore 挡住 → 永远看不见
+   ▼
+git 可见的文件
+   │ ② 没 add → untracked（`??`），不带
+   ▼
+暂存区
+   │ ③ 没 commit → 只停在暂存区，不带
+   ▼
+本地仓库（.git 里的提交历史）
+   │ ④ 没 push → 只在你硬盘上
+   ▼
+GitHub
+```
+
+> **目录里有什么不算数，打过包的（commit）才上船。**
+
+### 6.2 Word / 二进制文件：会传，但代价大
+
+在你这台机器上做的实测：
+
+| 操作 | `.git` 体积 |
+|---|---|
+| 放入 1 个 200 KB 的 `报告.docx` + 1 个 md，第 1 次 commit | **376 KB** |
+| 往 Word 里再加 200 KB 内容，第 2 次 commit | **788 KB**（几乎翻倍） |
+
+原因：git 按内容寻址，相同内容只存一份；**但 Word 每次修改整份内容都变了**，所以每次提交都新增一整份副本。后果：
+
+| 后果 | 说明 |
+|---|---|
+| 体积失控 | 改 20 次 = 历史里 20 份；即使后来删掉，历史里的删不掉 |
+| 无法比较 | GitHub 显示 `Binary file not shown`，`git diff` 只说 "Binary files differ" |
+| 公网永久 | 推上去就能被 clone，敏感内容很难彻底清除 |
+| 硬限制 | **单文件 > 100 MB 直接拒绝**，> 50 MB 每次警告 |
+
+**取舍**：笔记用 `.md`（能 diff、体积小、可合并）；Word/PPT 只放最终交付版；视频/安装包/数据集放网盘，别进 git。
+
+---
+
+## 7. ahead / behind / diverged：三种"不同步"
+
+git 是**分布式**的：本地 `.git` 是**完整仓库**，GitHub 只是"另一份拷贝"，**两者之间没有任何自动同步**。
+
+`origin/main` 只是一个**本地书签**，记录"上次与远端交流时远端在哪"。
+
+| `git status -sb` | 含义 | 处方 |
+|---|---|---|
+| `## main...origin/main` | 一致 | 无 |
+| `[ahead N]` | 本地多 N 个提交（最常见） | `git push` |
+| `[behind N]` | 远端多 N 个（网页改过 / 另一台机器推过） | `git pull` |
+| `[ahead N, behind M]` | 分叉 | `git pull --rebase` → `git push` |
+
+沙盒实测（`/tmp` 里造的假远端，已清理）：
+
+```
+本地提交 3 次、只推 1 次        → ## main...origin/main [ahead 2]
+另一处又推了 1 个提交后 fetch   → ## main...origin/main [ahead 2, behind 1]
+此时直接 push                  → ! [rejected] main -> main (non-fast-forward)
+git rebase origin/main         → 回到 [ahead 2]，历史变成 c1 → c4 → c2 → c3
+```
+
+**真正的风险只有一个**：没推的提交**只存在于你这块硬盘**上。硬盘坏、重装、误删 `.git` → 那些工作就真的没了。
+所以：**本地提交 ≠ 备份；`push` 之后才算存进银行。**
+
+单人单机、不动网页的情况下，永远只是 `ahead`，**永远不会冲突**（push 是快进）。会分叉只有 4 种原因：在 GitHub 网页上改过文件、另一台机器 clone 过、多人协作、force push 后别处留了旧历史。
+
+---
+
+## 8. 踩坑记录（本次会话真实遇到，含解法）
+
+| # | 现象 | 原因 | 解法 |
+|---|---|---|---|
+| 1 | 从 Windows 拷进 WSL 的 `.sh` 一跑就报 `set: -\r: invalid option` | 文件是 **CRLF**，`\r` 被 bash 当成参数 | `sed -i 's/\r$//' f.sh`，或 PowerShell 里 `-replace "\`r\`n","\`n"`。仓库已用 `.gitattributes` 强制 `*.md/*.sh/*.c text eol=lf` |
+| 2 | `git log` 命令卡死不动 | 输出进了 `less` 分页器，非交互环境下不会自动退出 | 用 `git --no-pager log ...`，或 `git config --global core.pager cat` |
+| 3 | 从 `/mnt/c` 复制进仓库的文件变成 `755`（可执行） | Windows 侧权限映射带来的副作用 | `chmod 644 f`；`.gitattributes`/`filemode` 会记录这个位 |
+| 4 | 敲 `cat 第一<Tab>` 报 `syntax error near unexpected token 'newline'` | `<Tab>` 被当成字面文字，`<` 是输入重定向、`>` 后面空着 | Tab 是**按键**，不是要打的字符 |
+| 5 | `cat D/my course/x.md` 报 `No such file or directory`（两条） | ① 没有 `D:` 盘符 → 要用 `/mnt/d`；② 空格把路径切成了两个参数 | `cat "/mnt/d/my course/x.md"` |
+| 6 | 推上去的仓库是"旧备份"，内容比本地少 | `D:\my course\cs-journey` 里有 `_已迁移到WSL.txt` 声明它是废弃备份；真仓库在 `~/cs/cs-journey` | 用真仓库 force push 覆盖；并把旧备份的 `remote remove origin` 断开，防止再犯 |
+| 7 | GitHub 上贡献者是陌生人账号 | commit 的 author email 是占位邮箱 / 手机号邮箱 | 改成 `<id>+<user>@users.noreply.github.com`，并 `rebase/filter-branch` 改写历史 |
+| 8 | GitHub 网页打不开 / 注册页提示 "enable JS" | 前者是前端 IP 轮换（换节点/等 20 秒即可）；后者是 DataDome 风控挡住了 `/signup`（与浏览器设置无关） | 换网络 / 换手机热点 / 用 `+` → New repository 弹窗重试 |
+| 9 | `cd \cs\cs-journey\docs` 报 `cd: cscs-journeydocs: No such file or directory` | **`\` 是转义符不是路径分隔符**，每个 `\` 都把自己和后面字符的"特殊性"一起吃掉，三段路径粘成一坨。前三条 `cd \cs` / `cd \cs-journey` / `cd \docs` 之所以"成功"，是因为它们恰好等于 `cd cs` / `cd cs-journey` / `cd docs`，**被同名目录掩盖了真实错误** | 用 `/`：`cd ~/cs/cs-journey/docs`（一条命令跨任意多层）。`\` 只用于转义空格 `my\ course`、`\$`、行尾续行 |
+| 10 | 敲了 `head`（没带文件名），之后再敲 `q` `d` `exit` `end` `hed` 全无反应，像死机 | 不带文件名时 `head` 读 **stdin**（= 键盘），终端被它接管。此时 `q` 不再是 `less` 的退出键、`exit` 也不再是 bash 命令 —— 它们只是给 `head` 的**输入数据**（实测 `printf 'q\nd\nexit\n' \| head` 会原样打印出来） | `Ctrl+D`（发 EOF：`head` 把已输入内容原样吐出来再退出）或 `Ctrl+C`（直接杀掉）。正确用法 `head -n 20 文件`。**判断是否在 shell：按一下回车，看提示符回不回来** |
+
+---
+
+## 9. 一页速查（出问题先敲这几条）
+
+```bash
+pwd                                   # 我在哪
+git rev-parse --show-toplevel         # 我属于哪个仓库
+git status -sb                        # 有没有改动 / 领先落后的关系
+git remote -v                         # 连着谁
+git --no-pager log --oneline -5       # 最近 5 个提交
+git ls-files                          # git 正在管哪些文件（当前 10 个）
+git check-ignore -v 某文件             # 它为什么被忽略
+cat -A 文件 | head -3                 # 看行尾有没有 ^M（CRLF 报警）
+ls -l 文件                            # 权限位，有没有 x
+```
+
+---
+
+*本文件不用背。要背的条目 → [`04-需记忆清单.md`](04-需记忆清单.md)；D2 看课要点 → [`03-Shell基础.md`](03-Shell基础.md)。*
+
