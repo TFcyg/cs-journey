@@ -2,7 +2,7 @@
 
 > 日期：2026-11-28 ｜ 计划：Week 1 · D2 ｜ 状态：进行中
 > 课程页：<https://missing.csail.mit.edu/2020/course-shell/>（B 站搜「Missing Semester 中文字幕」有整套）
-> 环境：WSL2 · Ubuntu-24.04 ｜ 用户 `chen` ｜ shell `/bin/bash`
+> 1环境：WSL2 · Ubuntu-24.04 ｜ 用户 `chen` ｜ shell `/bin/bash`
 
 ---
 
@@ -16,7 +16,7 @@
 
 不查笔记能答完这 5 题，D2 就算过关。
 
----
+--- test
 
 ## 1. 看课要点（约 50 分钟，1.5–2 倍速）
 
@@ -29,7 +29,7 @@
 | 35:00–45:00 | 管道 | `\|` 把左边程序的 stdout 接到右边程序的 stdin |
 | 45:00–50:00 | 权限与 sudo | `chmod +x` 加执行位；`sudo echo x > f` 会 Permission denied，要用 `echo x \| sudo tee f` |
 
-**一句话记住重定向**：程序只管「从标准输入读、往标准输出/标准错误写」，**把一个流接到另一个身上，是 shell 的工作**。
+**一句话gggg记住重定向**：程序只管「从标准输入读、往标准输出/标准错误写」，**把一个流接到另一个身上，是 shell 的工作**。
 
 | 编号 | 名字 | 默认去处 | 重定向写法 |
 |---|---|---|---|

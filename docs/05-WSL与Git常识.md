@@ -61,6 +61,36 @@ Windows Terminal      ← 窗口程序（终端模拟器）：只负责画字 + 
 
 > **想改成"打开 Terminal 直接是 bash"**：把 `settings.json` 里的 `"defaultProfile"` 从 PowerShell 的 GUID `{61c54bbd-c2c6-5271-96e7-009a87ff44bf}` 改成 Ubuntu 的 `{1c9ae94e-015f-55bf-9f76-2fbc0bac8de3}`；或者在 Terminal 设置界面「启动 → 默认配置文件」里直接选。
 
+### 1.2 WSL 的密码是什么、忘了怎么重置
+
+**结论**：就是**你第一次启动 Ubuntu 时自己设的那个 password**（这台机器 `/etc/shadow` 里记录的最近修改时间是 2026-11-25）。它和 Windows 登录密码 / PIN / Microsoft 账号 / GitHub 密码**完全无关**，只用于 WSL 里 `sudo` 时的身份验证。
+
+| 问题 | 答案 |
+|---|---|
+| 能查回原密码吗？ | **不能**。系统只存单向哈希（`/etc/shadow`，`-rw-r----- root:shadow`），普通用户连读都读不到，反推不可能 |
+| 现在什么状态？ | `passwd -S chen` → `chen P 2026-11-25 ...`：`P` = 已设密码（`NP` 无密码、`L` 锁定）；`sudo -n true` 报 `a password is required` = sudo 确实要密码 |
+| 什么时候才会用到？ | 只在 `sudo xxx`（装软件、改系统配置）时。**打开 Ubuntu 标签不会问密码**，因为 WSL 直接以 `chen` 身份启动、跳过了登录（见 `/etc/wsl.conf` 的 `[user] default=chen`） |
+
+**验证某个候选密码对不对**（安全，不会锁号）：
+
+```bash
+sudo -v        # 提示 [sudo] password for chen: ；输对了直接回提示符（无输出=对），且 15 分钟内不用再输
+su - chen      # 另一种验证方式
+```
+
+**忘了就重置 —— 不需要旧密码**：WSL 允许从 Windows 侧以 `root` 启动，而 root 在 WSL 里默认没有设过密码，这条通道不经过 Linux 登录认证：
+
+```powershell
+# 在 PowerShell 里执行（不是在 Ubuntu 窗口里）
+wsl -d Ubuntu-24.04 -u root passwd chen
+```
+
+按提示输两遍新密码即可。也可以先 `wsl -u root` 进去，再执行 `passwd chen`。
+
+> **为什么能绕过**：`wsl -u root` 是 Windows 侧直接创建 root 进程，不走 Linux 的登录（PAM）流程。所以这条通道等于"物理接触机器的人就能改密码"——**WSL 的 root 通道要按管理员权限对待**。
+>
+> **不要做**：把密码写进 README / 笔记 / 仓库（公开仓库 = 全网可见）；也不要和邮箱、网银共用同一个密码。
+
 ---
 
 ## 2. 三种"黑窗口"怎么区分
