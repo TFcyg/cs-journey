@@ -78,6 +78,14 @@ sudo -v        # 提示 [sudo] password for chen: ；输对了直接回提示符
 su - chen      # 另一种验证方式
 ```
 
+> **`[sudo] password for chen:` 停在那里不动，是在等你输密码 —— 这不是卡住。** Linux 输密码时**一个字符都不显示**（连 `*` 都没有），正常打字后回车即可。
+>
+> - 输错：`Sorry, try again.`；连错 3 次自动退出，**不会锁号**，再执行一次命令重输即可
+> - 输对：无任何提示，直接执行你 `sudo` 后面的命令；同一窗口 **15 分钟内免密**（`sudo -k` 可立即清除）
+> - 忘了：`Ctrl+C` 取消，回 PowerShell 用下面的 `wsl -u root passwd chen` 重设
+>
+> 这和 `head` 那种"程序霸占终端"的假死不同：**`sudo` 确实在等你的输入，只是故意不回显**；判断依据是屏幕上有 `[sudo] password for ...` 这个明确的提示。
+
 **忘了就重置 —— 不需要旧密码**：WSL 允许从 Windows 侧以 `root` 启动，而 root 在 WSL 里默认没有设过密码，这条通道不经过 Linux 登录认证：
 
 ```powershell
