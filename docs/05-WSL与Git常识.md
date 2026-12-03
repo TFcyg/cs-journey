@@ -313,5 +313,163 @@ ls -l 文件                            # 权限位，有没有 x
 
 ---
 
+## 10. 在国内网络装 GitHub 上的软件（Logisim 实战，2026-12-03 实测）
+
+> 场景：`winget install logisim-evolution` 跑了 5 分钟没动静，最后靠"镜像 + 分段 + 校验 + UAC"四步装成。
+> 这套流程对**任何** GitHub Release 软件都通用。
+
+### 10.1 先分清卡在三层中的哪一层
+
+```
+① 命令行工具层：winget / 包管理器能不能拿到清单      → winget show / search
+② 网络下载层  ：能不能把文件拉下来、多快            → curl -sIL -m 15 -o NUL -w '%{http_code}'
+③ 安装权限层  ：MSI 要不要管理员、UAC 有没有点"是"  → Start-Process -Verb RunAs -PassThru -Wait
+```
+
+**别一看到"装不上"就重装/换源** —— 先定位是哪一层。
+
+### 10.2 症状 → 病因 → 处方（本次全部真实遇到）
+
+| 现象 | 真实原因 | 处方 |
+|---|---|---|
+| `winget install` 5 分钟零输出 | 不是"在装"，而是卡在**下载**（CDN 解析失败/龟速），或卡在没人点的 **UAC** | `Get-Process consent`（有=UAC 在等人）；`Get-ChildItem $env:TEMP\WinGet -Recurse`（没大文件=没在下载） |
+| `objects.githubusercontent.com` **DNS 解析不了** | GitHub 的发布文件走这个 CDN，和 `github.com` 主站不是同一批 IP，**常被污染** | 走镜像前缀（10.3） |
+| 直连 `github.com` 首页 200，但 release 文件只有 **11 KB/s** | 主站能通 ≠ CDN 能快 | 同上；或干脆多线程（10.4） |
+| PowerShell 跑 `Invoke-WebRequest` **卡住**，并打印`安全警告: 脚本执行风险…是否要继续?` | **IE 首次运行配置弹窗**，非交互环境永远等不到人按 Y | 改用 `curl.exe`（无弹窗），或加 `-UseBasicParsing` |
+| `Start-Process ... -Verb RunAs` 报 `操作已被用户取消` | UAC 窗口没人点「是」（或误点「否」） | 重来一次并**盯屏幕**；成功时 `ExitCode = 0` |
+| `msiexec` 报 1925 / 1603 | MSI 里 `ALLUSERS=1`（装到 `Program Files`），**必须管理员** | 见 10.5；或用免安装 zip 版绕过 |
+
+### 10.3 镜像前缀法（前缀拼接，不是替换域名）
+
+用法：**在原 URL 前面加上镜像前缀**。
+
+```powershell
+# 原地址
+https://github.com/OWNER/REPO/releases/download/v1.0/x.zip
+# 加上前缀
+https://ghfast.top/https://github.com/OWNER/REPO/releases/download/v1.0/x.zip
+```
+
+2026-12-03 实测（同一文件、同一时刻、单线程）：
+
+| 前缀 | 结果 | 速度 |
+|---|---|---|
+| 直连 `https://github.com/` | 200，但龟速 | **11 KB/s**（75 MB 要 2 小时） |
+| `https://ghfast.top/` | ✅ 206，支持断点续传 | **115 KB/s** |
+| `https://gh-proxy.com/` | ✅ 206 | 92 KB/s |
+| `https://ghproxy.net/` | ❌ 000 超时 | — |
+| `https://gh.llkk.cc/`、`https://hub.gitmirror.com/` | ❌ 000 | — |
+
+> 镜像会来会走，**别背域名，背测速命令**：
+> `curl.exe -sIL -m 15 -o NUL -w '%{http_code}' 网址`
+
+### 10.4 多线程分段下载 + 哈希校验（可复用）
+
+服务器返回 **206** 就说明支持 `Range`，于是可以切成 N 段并行拉（本次 8 段：11 KB/s → 合计约 1 MB/s+）。
+
+```powershell
+# 1) 先问官方"这个文件应该是什么哈希"（GitHub API 的 digest 字段）
+curl.exe -s -H "User-Agent: x" -o $env:TEMP\rel.json `
+  https://api.github.com/repos/OWNER/REPO/releases/latest
+$j = Get-Content $env:TEMP\rel.json -Raw | ConvertFrom-Json
+$total = ($j.assets | Where-Object name -eq 'x.msi').size          # 精确字节数
+
+# 2) 8 段并行下载
+$rel = 'https://ghfast.top/https://github.com/OWNER/REPO/releases/download/v1.0/x.msi'
+$n = 8; $chunk = [math]::Floor($total/$n); $dir = 'D:\software\_dl'
+New-Item -ItemType Directory -Force $dir | Out-Null
+$ps = @()
+for ($i=0; $i -lt $n; $i++) {
+  $s = $i*$chunk
+  $e = if ($i -eq $n-1) { $total-1 } else { $s+$chunk-1 }
+  $ps += Start-Process curl.exe -NoNewWindow -PassThru `
+         -ArgumentList @('-s','-L','--fail','--retry','3','-r',"$s-$e",'-m','240','-o',"$dir\p$i",$rel)
+}
+$ps | Wait-Process -Timeout 250
+
+# 3) 按 p0..p7 顺序拼接 + 校验
+$fs = [IO.File]::Open('D:\software\x.msi','Create','Write'); $buf = New-Object byte[] (1MB)
+for ($i=0; $i -lt $n; $i++) {
+  $in = [IO.File]::Open("$dir\p$i",'Open','Read')
+  while (($r = $in.Read($buf,0,$buf.Length)) -gt 0) { $fs.Write($buf,0,$r) }
+  $in.Close()
+}
+$fs.Close()
+(Get-FileHash 'D:\software\x.msi' -Algorithm SHA256).Hash.ToLower()   # 和官方 digest 逐位比对
+```
+
+三个必须注意的点：
+
+| 坑 | 说明 |
+|---|---|
+| **顺序拼接** | `p0 p1 … p7` 必须按序号，乱序则整个文件报废 |
+| **缺段必错** | 少一段 → 长度对不上（`Get-ChildItem` 看每段字节数是否都等于 `$chunk`） |
+| **必须校验** | 镜像可能给错内容/被劫持；`Get-FileHash` 与官方 `digest` 一致才算下载成功 |
+
+### 10.5 MSI 到底要不要管理员：查 `ALLUSERS`
+
+```powershell
+$wi = New-Object -ComObject WindowsInstaller.Installer
+$db = $wi.OpenDatabase('D:\software\x.msi',0)
+$v = $db.OpenView("SELECT Property,Value FROM Property WHERE Property='ALLUSERS' OR Property='ProductName'")
+$v.Execute(); while($r=$v.Fetch()){ '{0} = {1}' -f $r.StringData(1), $r.StringData(2) }
+# ALLUSERS = 1  → 装到 C:\Program Files，必须管理员（会弹 UAC）
+# ALLUSERS 为空 / = 2 → 可以只装给当前用户（多半不弹 UAC）
+```
+
+装的时候三个开关：
+
+| 开关 | 作用 |
+|---|---|
+| `/qb` | **带进度条**的简化界面（推荐：你能看见它在动） |
+| `/qn` | 全静默，什么都不显示（容易误以为没反应） |
+| `/L*v 日志路径` | 详细日志，装失败时看它（本次：`D:\software\msi-install.log`） |
+
+带 UAC 的启动方式（`ExitCode = 0` 才算成功）：
+
+```powershell
+$p = Start-Process msiexec.exe `
+     -ArgumentList @('/i','"D:\software\x.msi"','/qb','/norestart','/L*v','D:\software\msi.log') `
+     -Verb RunAs -PassThru -Wait
+$p.ExitCode
+```
+
+> `-Verb RunAs` = 请求提权 → **屏幕上会弹蓝色 UAC 窗口，必须有人点「是」**。没人点/点了「否」，PowerShell 直接抛 `操作已被用户取消`。
+
+**绕开管理员的两条路**（以后遇到可省事）：
+
+1. 下 **便携 zip 版**（Release 里带 `windows-amd64.zip` 的那种），解压即用，不写 `Program Files`、不写注册表
+2. 如果 release 提供 **`all.jar`**（如本次 52 MB 版本），有 Java 17+ 就能 `java -jar xxx-all.jar` 直接跑
+
+### 10.6 版本别信包管理器：winget ≠ 最新
+
+| 来源 | 版本 |
+|---|---|
+| `winget show` 清单 | **5.0.0**（2026-09 提交的旧清单） |
+| GitHub Releases 实际最新 | **5.1.0**（2026-11） |
+
+包管理器的清单是社区人工提交的，**永远滞后**。要最新版就直接走 Releases；要省事就用 winget 的旧版本。查真实最新版：
+
+```powershell
+curl.exe -s -H "User-Agent: x" https://api.github.com/repos/OWNER/REPO/releases/latest
+# 里面 "tag_name":"v5.1.0" + 每个资产的 size / digest
+```
+
+### 10.7 本次结果存档
+
+| 项 | 值 |
+|---|---|
+| 装到的位置 | `C:\Program Files\logisim-evolution\`（内含 `app\` + `runtime\`，**自带 Java 21 运行时**，不依赖系统 Java） |
+| 启动方式 | 开始菜单搜 `logisim-evolution`，或直接 `C:\Program Files\logisim-evolution\logisim-evolution.exe` |
+| 安装包留档 | `D:\software\logisim-evolution-5.1.0-amd64.msi`（75,807,844 B） |
+| SHA256（= 官方 digest） | `18142a3a874925f3a60ea951b70dba67317e12c2c08f153297e968e344ba87c0` |
+| 卸载 | 设置 → 应用 → 已安装 → `logisim-evolution` |
+
+> **为什么不在 WSL 里装**：Ubuntu 24.04 仓库里**没有** `logisim-evolution`（只有老版 `logisim 2.7.1`，界面和 TTL 库都旧）。GUI 程序装在 Windows 侧，双击 `.circ` 就能打开，还能和 `D:` 盘上的工程文件直接配合 —— **工具装"用得顺手"的一侧，代码放"要练习"的一侧**。
+
+---
+
 *本文件不用背。要背的条目 → [`04-需记忆清单.md`](04-需记忆清单.md)；D2 看课要点 → [`03-Shell基础.md`](03-Shell基础.md)。*
+
+
 
