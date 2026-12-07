@@ -193,6 +193,35 @@ mkdir -p ~/code/hello && cd ~/code/hello && git init
 
 ---
 
+### 4.4 `.git/` 里面到底有什么（删了为什么回不去）
+
+| 内容 | 是什么 | 删掉的后果 |
+|---|---|---|
+| `objects/` | **所有版本的内容**：每份文件按内容哈希命名、压缩存储（commit / tree / blob 全在这） | 历史全灭，`git log` 无从谈起 |
+| `refs/heads/main` | 分支指针，就是个文本文件，内容一行哈希 | 不知道 `main` 指向哪个提交 |
+| `HEAD` | 我此刻站在哪个分支 / 哪个提交 | `git status` 直接 `fatal: not a git repository` |
+| `index` | **暂存区**：`git add` 放进去、还没 commit 的东西 | 暂存状态丢失 |
+| `config` | 本仓库配置，`[remote "origin"] url = ...` 就在这 | 与 GitHub 的关联消失（这就是"不能 push"的直接原因） |
+| `logs/`（reflog） | HEAD 的移动轨迹，误操作后的救命绳 | 救不回来 |
+
+三种严重程度：
+
+1. **工作区文件还在** —— `docs/*.md` 一个不少，目录退化成"普通文件夹"
+2. `git status` → `fatal: not a git repository`（判据就是 §4.1 的 `git rev-parse --show-toplevel`）
+3. 历史、分支、tag、stash、remote 地址**全部消失**
+
+**能不能救**：
+
+| 情况 | 结果 |
+|---|---|
+| **push 过** | `git clone <GitHub 地址>` 拿回"最后一次 push"的状态；**本地未推的提交永久丢失** |
+| **没 push 过** | 永久丢失。`rm -rf .git` 不进回收站，没有恢复手段 |
+
+> **一句话**：工作区是"当前这一页"，`.git` 是"整本账 + 目录 + 索引"。**删 `.git` 不是删文件，是烧账本。**
+> 另外两条：`git init` = 在普通目录里新建一个 `.git`（文件夹 → 仓库）；**永远不要手动编辑 `.git` 里的文件**，要动就用 `git` 命令。
+
+---
+
 ## 5. 仓库 ↔ GitHub 的关联存在哪里
 
 **关键结论**：`git init` 只造了一个本地仓库，它**根本不知道 GitHub 存在**。关联是手动写进 `.git/config` 的一小段配置。
