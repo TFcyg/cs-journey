@@ -105,13 +105,31 @@ wsl -d Ubuntu-24.04 -u root passwd chen
 
 长得几乎一样，但执行的语言完全不同：
 
-| | 提示符 | `pwd` 输出 | 路径写法 |
-|---|---|---|---|
-| cmd | `C:\Users\陈远刚>` | `C:\Users\陈远刚` | `D:\my course` |
-| PowerShell | `PS C:\Users\陈远刚>` | 同上 | `D:\my course` |
-| **WSL bash** | `chen@TF16S:~$` | `/home/chen` | `/mnt/d/my course` |
+| | 提示符 | `uname -a` | `pwd` 输出 | 路径写法 |
+|---|---|---|---|---|
+| cmd | `C:\Users\陈远刚>` | `'uname' 不是内部或外部命令` | `C:\Users\陈远刚` | `D:\my course` |
+| PowerShell | `PS C:\Users\陈远刚>` | `无法将"uname"项识别为 cmdlet` | 同上 | `D:\my course` |
+| **WSL bash** | `chen@TF16S:~$` | `Linux TF16S 6.18... microsoft-standard-WSL2 ... GNU/Linux` | `/home/chen` | `/mnt/d/my course` |
 
-**一眼分辨法**：敲 `pwd`。`C:\...` 是 Windows，`/home/chen` 才是 Linux。
+**一眼分辨法（唯一可靠的）：敲 `uname -a`**
+
+| 看到什么 | 你在哪 |
+|---|---|
+| `Linux ... microsoft-standard-WSL2 ... GNU/Linux` | ✅ WSL bash（Linux） |
+| `无法将"uname"项识别为 cmdlet、函数…` | PowerShell |
+| `'uname' 不是内部或外部命令` | cmd |
+
+> **`pwd` 不能当判据**：PowerShell 里 `pwd` 是 `Get-Location` 的**别名**，cmd 里是 `cd` 的无参形式，三个窗口都能"正常"执行。要分辨，必须用**只有 Linux 才有**的命令（`uname`、`head`、`grep`）。
+>
+> 反过来也一样好记：你在 PowerShell 里敲 `head`/`grep`/`ssh` 报 **`无法将…项识别为 cmdlet`**，就是在提示你"窗口开错了，这命令不是 Windows 的"。
+
+**一条命令都不许敲时，看提示符**：
+
+| 提示符长相 | 结论 |
+|---|---|
+| `chen@TF16S:~/cs/cs-journey$` | bash（`用户@主机:路径$`，路径用 `/`） |
+| `PS C:\Users\陈远刚>` | PowerShell（开头有 `PS`，路径用 `\`） |
+| `C:\Users\陈远刚>` | cmd（没有 `PS`） |
 
 提示符 `chen@TF16S:/mnt/d/my course$` 的信息量：`chen` 用户名、`TF16S` 主机名、`/mnt/d/my course` **当前目录**、`$` 表示普通用户（root 是 `#`）。
 
@@ -140,7 +158,11 @@ wsl -d Ubuntu-24.04 -u root passwd chen
 
 ### 4.1 定义：一个带 `.git/` 的普通目录
 
-git 判断"这里是不是仓库"，**只看有没有 `.git/`**：不看目录名、不看盘符、不看是否联网。
+git 判断"这里是不是仓库"，是**从当前目录一级一级往上找 `.git/`**（不看目录名、不看盘符、不看是否联网）。所以：
+
+- 你在 `docs/` 子目录里 `ls -a` 看不到 `.git`（实测：只有 `.` 和 `..`），但**你依然在这个仓库里**
+- 所以「看当前目录有没有 `.git`」是个**会翻车的判据**；用 `git rev-parse --show-toplevel` 问 git 本人
+- `.git/` 只需在**仓库根**有一份，所有子目录自动属于它
 
 ```
 git rev-parse --show-toplevel     # 问 git：我现在属于哪个仓库？
